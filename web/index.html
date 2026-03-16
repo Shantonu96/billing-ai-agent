@@ -52,6 +52,7 @@
     <button class="btn" id="runPipeline">Fetch & draft new emails</button>
     <button class="btn secondary" id="intercomSync">Sync Intercom (learn from existing)</button>
     <button class="btn secondary" id="intercomRun">Process Intercom conversations</button>
+    <button class="btn secondary" id="trainCsv" title="Import all manually labelled emails from the CSV into the learning store">Train from CSV</button>
     <button class="btn secondary" id="refresh">Refresh list</button>
     <label class="filter-label">Show:</label>
     <select id="filterAssign" class="filter-select">
@@ -284,6 +285,23 @@
       btn.disabled = false;
       btn.textContent = "Process Intercom conversations";
     }
+
+    document.getElementById("trainCsv").addEventListener("click", async () => {
+      const btn = document.getElementById("trainCsv");
+      if (!confirm("Import all manually labelled emails from the CSV into the learning store? This trains the agent on your historical data. Safe to run multiple times (duplicates are skipped).")) return;
+      btn.disabled = true; btn.textContent = "Importing…";
+      try {
+        const r = await fetch(API + "/api/train-from-csv", { method: "POST" });
+        const d = await r.json();
+        if (d.ok) {
+          alert(`Done!\nImported: ${d.imported}\nSkipped (already in DB): ${d.skipped_duplicate}\nSkipped (no category): ${d.skipped_no_category}\nErrors: ${d.errors}`);
+        } else {
+          alert("Error: " + (d.error || "Unknown error"));
+        }
+        loadStats();
+      } catch (e) { alert("Request failed."); }
+      btn.disabled = false; btn.textContent = "Train from CSV";
+    });
 
     document.getElementById("refresh").addEventListener("click", loadPending);
     document.getElementById("filterAssign").addEventListener("change", loadPending);

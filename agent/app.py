@@ -164,6 +164,23 @@ def api_stats():
     return learning_stats()
 
 
+# ---------- Train from CSV ----------
+@app.post("/api/train-from-csv")
+def api_train_from_csv():
+    """
+    Import historical billing emails from the CSV (Column D = category, E = subject, F = body)
+    into the learning store as completed tickets. Run once to pre-train the agent on your
+    team's manually labelled data before connecting Intercom or email.
+
+    The CSV must be present in the project root (deployed alongside the app).
+    """
+    from pathlib import Path
+    from scripts.train_from_csv import run as train_run
+    csv_path = Path(__file__).resolve().parent.parent / "Billing Inbound Raw Data - 03_13_26 - Summary.csv"
+    result = train_run(csv_path=csv_path, dry_run=False)
+    return result
+
+
 # ---------- Test ticket (no email or Intercom required) ----------
 class TestTicketRequest(BaseModel):
     subject: str
