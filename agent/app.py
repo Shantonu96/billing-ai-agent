@@ -158,6 +158,74 @@ def api_stats():
     return learning_stats()
 
 
+# ---------- Test ticket (no email or Intercom required) ----------
+class TestTicketRequest(BaseModel):
+    subject: str
+    body: str
+    from_email: Optional[str] = "test@example.com"
+
+
+@app.post("/api/test-ticket")
+def api_test_ticket(req: TestTicketRequest):
+    """
+    Inject a test email directly into the queue: classify, generate draft, and add as pending.
+    Use this to test the agent without connecting email or Intercom.
+
+    Example body:
+    {
+      "subject": "We had two pass members but got billed for 3",
+      "body": "Hi, we currently have 2 monthly pass members but our invoice shows 3. Please review and adjust.",
+      "from_email": "test@company.com"
+    }
+    """
+    from datetime import datetime
+    from agent.classifier import classify
+    from agent.draft_generator import generate_draft
+    from agent.learning_store import add_pending, get_existing_message_ids
+
+    subject = (req.subject or "").strip()
+    body_text = (req.body or "").strip()
+    if not subject and not body_text:
+        raise HTTPException(status_code=400, detail="subject or body required")
+
+    result = classify(subject, body_text)
+    bucket = result["bucket"]
+    sub_type = result["sub_type"]
+    confidence = result.get("confidence", 0.8)
+
+    draft = generate_draft(subject, body_text, bucket, sub_type, use_learning=True)
+
+    import hashlib
+    message_id = "test:" + hashlib.md5(f"{subject}{body_text}{datetime.utcnow().isoformat()}".encode()).hexdigest()[:12]
+    now = datetime.utcnow().isoformat() + "Z"
+
+    ticket_id = add_pending(
+        message_id=message_id,
+        from_email=req.from_email or "test@example.com",
+        to_email="billing@vendpark.io",
+        subject=subject,
+        body_plain=body_text,
+        body_html=None,
+        received_at=now,
+        category_bucket=bucket,
+        category_sub_type=sub_type,
+        category_confidence=confidence,
+        draft_body=draft,
+        source="test",
+    )
+
+    path = get_solution_path(bucket, sub_type)
+    return {
+        "status": "ok",
+        "ticket_id": ticket_id,
+        "category": f"{bucket} / {result.get('sub_type_name', sub_type)}",
+        "confidence": confidence,
+        "draft_preview": draft[:300] + ("..." if len(draft) > 300 else ""),
+        "solution_path": path,
+        "message": f"Ticket #{ticket_id} added to the queue. Open the review UI to see and edit the draft.",
+    }
+
+
 @app.get("/api/custom-categories")
 def api_custom_categories():
     """List custom categories added by the agent when it saw new issue types (beyond the initial 7 buckets)."""
