@@ -36,6 +36,14 @@
     .solution-path ol { margin: 0.25rem 0 0 1rem; padding-left: 0.5rem; }
     .solution-path li { margin-bottom: 0.35rem; }
     .solution-path .tool { color: var(--muted); font-size: 0.8rem; }
+    .test-form { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-bottom: 1.25rem; max-width: 700px; }
+    .test-form h3 { font-size: 0.875rem; margin: 0 0 0.75rem; color: var(--accent); }
+    .test-form input, .test-form textarea { width: 100%; background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.75rem; color: var(--text); font-size: 0.875rem; font-family: inherit; margin-bottom: 0.5rem; }
+    .test-form textarea { min-height: 80px; resize: vertical; }
+    .test-form .row { display: flex; gap: 0.5rem; align-items: flex-start; flex-wrap: wrap; }
+    .test-result { font-size: 0.8rem; margin-top: 0.5rem; color: var(--success); }
+    .test-result.error { color: #f85149; }
+    details summary { cursor: pointer; font-size: 0.875rem; color: var(--muted); margin-bottom: 0.5rem; user-select: none; }
   </style>
 </head>
 <body>
@@ -52,6 +60,20 @@
     </select>
     <span class="stats" id="stats">–</span>
   </div>
+  <details id="testFormWrap" open>
+    <summary>&#9654; Test a ticket (no email or Intercom needed)</summary>
+    <div class="test-form">
+      <h3>Inject a test email into the queue</h3>
+      <input id="testSubject" type="text" placeholder="Subject — e.g. Billed for 3 passes but we only have 2" />
+      <textarea id="testBody" placeholder="Email body — paste the customer email here"></textarea>
+      <input id="testFrom" type="text" placeholder="From email (optional) — e.g. billing@client.com" />
+      <div class="row">
+        <button class="btn" id="testSubmitBtn">Classify &amp; add to queue</button>
+        <span class="test-result" id="testResult"></span>
+      </div>
+    </div>
+  </details>
+
   <div id="content">
     <div class="list" id="pendingList"></div>
     <div id="detailPanel" class="detail" style="display: none;"></div>
@@ -264,6 +286,41 @@
     document.getElementById("runPipeline").addEventListener("click", runPipeline);
     document.getElementById("intercomSync").addEventListener("click", intercomSync);
     document.getElementById("intercomRun").addEventListener("click", intercomRun);
+
+    document.getElementById("testSubmitBtn").addEventListener("click", async () => {
+      const subject = document.getElementById("testSubject").value.trim();
+      const body = document.getElementById("testBody").value.trim();
+      const from_email = document.getElementById("testFrom").value.trim() || "test@example.com";
+      const resultEl = document.getElementById("testResult");
+      if (!subject && !body) { resultEl.className = "test-result error"; resultEl.textContent = "Enter a subject or body."; return; }
+      const btn = document.getElementById("testSubmitBtn");
+      btn.disabled = true; btn.textContent = "Processing…";
+      resultEl.className = "test-result"; resultEl.textContent = "";
+      try {
+        const r = await fetch(API + "/api/test-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ subject, body, from_email }),
+        });
+        const d = await r.json();
+        if (r.ok) {
+          resultEl.className = "test-result";
+          resultEl.textContent = `Ticket #${d.ticket_id} added · Category: ${d.category} · Confidence: ${Math.round((d.confidence||0)*100)}%`;
+          document.getElementById("testSubject").value = "";
+          document.getElementById("testBody").value = "";
+          document.getElementById("testFrom").value = "";
+          loadPending();
+        } else {
+          resultEl.className = "test-result error";
+          resultEl.textContent = d.detail || "Failed.";
+        }
+      } catch (e) {
+        resultEl.className = "test-result error";
+        resultEl.textContent = "Request failed.";
+      }
+      btn.disabled = false; btn.textContent = "Classify & add to queue";
+    });
+
     loadTeamMembers().then(loadPending);
   </script>
 </body>
