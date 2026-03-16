@@ -16,15 +16,77 @@ except ImportError:
 def classify(email_subject: str, email_body: str) -> dict:
     """
     Return { "bucket": "A", "sub_type": "A1", "bucket_name": "...", "sub_type_name": "...", "confidence": 0.95 }.
-    Uses LLM when OPENAI_API_KEY is set; otherwise falls back to keyword matching.
+    Runs a fast pre-check for high-confidence patterns (e.g. remittance) before calling the LLM.
     """
     body_snippet = (email_body or "")[:4000].strip()
     subject = (email_subject or "").strip()
     combined = f"Subject: {subject}\n\n{body_snippet}"
 
+    # Pre-check: catch remittance / payment notifications before calling LLM
+    pre = _pre_classify(subject, body_snippet)
+    if pre:
+        return pre
+
     if os.getenv("OPENAI_API_KEY") and OpenAI:
         return _classify_llm(combined)
     return _classify_keywords(combined)
+
+
+# Strong signals that identify a category with high confidence before calling LLM.
+# Each entry: (subject_phrases, body_phrases, require_both, bucket, sub_type_id, sub_type_name)
+_PRE_RULES = [
+    # A2 Remittance — subject signals (very high confidence)
+    {
+        "subject_any": [
+            "ach payment sent", "ach notification", "ach payment notification",
+            "remittance advice", "remittance notification", "payment remittance",
+            "eft notification", "eft payment", "wire transfer notification",
+            "payment has been sent", "payment sent", "payment notification",
+            "funds transfer", "check payment", "check remittance",
+        ],
+        "body_any": [],
+        "require_both": False,
+        "bucket": "A", "sub_type_id": "A2", "sub_type_name": "Remittance / payment notice",
+    },
+    # A2 Remittance — body signals (need subject to NOT be a question)
+    {
+        "subject_any": [],
+        "body_any": [
+            "funds listed below will be available",
+            "settlement date",
+            "ach vendor payment details",
+            "ach payment total",
+            "payment has been processed and should be received",
+            "payment remittance details",
+            "please do not reply to this email",  # automated payment notification
+        ],
+        "require_both": False,
+        "bucket": "A", "sub_type_id": "A2", "sub_type_name": "Remittance / payment notice",
+    },
+]
+
+
+def _pre_classify(subject: str, body: str) -> Optional[dict]:
+    """
+    Fast rule-based pre-classifier. Returns a classification dict if a high-confidence
+    pattern is matched, or None to fall through to the LLM.
+    """
+    subject_lower = subject.lower()
+    body_lower = body.lower()
+
+    for rule in _PRE_RULES:
+        subject_hit = any(p in subject_lower for p in rule.get("subject_any") or [])
+        body_hit = any(p in body_lower for p in rule.get("body_any") or [])
+        match = subject_hit or body_hit if not rule.get("require_both") else (subject_hit and body_hit)
+        if match:
+            return {
+                "bucket": rule["bucket"],
+                "sub_type": rule["sub_type_id"],
+                "bucket_name": BUCKETS.get(rule["bucket"], ""),
+                "sub_type_name": rule["sub_type_name"],
+                "confidence": 0.97,
+            }
+    return None
 
 
 def _classify_keywords(text: str) -> dict:
