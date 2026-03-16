@@ -11,7 +11,7 @@ except ImportError:
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -162,6 +162,100 @@ def api_run_pipeline(req: PipelineRequest):
 def api_stats():
     """Learning stats: pending count, completed count, with final reply count."""
     return learning_stats()
+
+
+# ---------- Classify untagged CSV rows → Excel download ----------
+@app.get("/api/classify-csv")
+def api_classify_csv():
+    """
+    Read the CSV, classify every row that has no manual category (Column D empty),
+    fill in the predicted category, and return the full file as an Excel download.
+    Rows that already have a manual category are kept as-is.
+    """
+    import csv
+    import io
+    from pathlib import Path
+    from agent.classifier import classify
+
+    csv_path = Path(__file__).resolve().parent.parent / "Billing Inbound Raw Data - 03_13_26 - Summary.csv"
+    if not csv_path.exists():
+        raise HTTPException(status_code=404, detail="CSV file not found on server.")
+
+    try:
+        import openpyxl
+        from openpyxl.styles import PatternFill, Font
+    except ImportError:
+        raise HTTPException(status_code=500, detail="openpyxl not installed.")
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Classified"
+
+    # Column highlight for AI-predicted rows
+    ai_fill = PatternFill(start_color="FFF3CD", end_color="FFF3CD", fill_type="solid")  # light yellow
+    ai_font = Font(italic=True)
+
+    COL_TYPE = 3   # Column D (0-indexed)
+    COL_SUBJ = 4   # Column E
+    COL_BODY = 5   # Column F
+
+    filled = 0
+    row_num = 0
+
+    with open(csv_path, "r", encoding="utf-8", errors="replace", newline="") as f:
+        reader = csv.reader(f)
+        for row in reader:
+            row_num += 1
+            is_ai_predicted = False
+
+            if row_num > 2 and len(row) > COL_TYPE:
+                current_type = (row[COL_TYPE] or "").strip()
+                if not current_type:
+                    subject = (row[COL_SUBJ] if len(row) > COL_SUBJ else "").strip()
+                    body = (row[COL_BODY] if len(row) > COL_BODY else "").strip()
+                    if subject or body:
+                        try:
+                            result = classify(subject, body[:3000])
+                            # Use both sub_type name and code for clarity
+                            from agent.taxonomy import get_sub_type
+                            st = get_sub_type(result["bucket"], result["sub_type"])
+                            label = f"[AI] {result['sub_type']} — {st['name'] if st else result['sub_type']}"
+                            row[COL_TYPE] = label
+                            filled += 1
+                            is_ai_predicted = True
+                        except Exception:
+                            row[COL_TYPE] = "[AI] Unclassified"
+                            is_ai_predicted = True
+
+            excel_row = ws.max_row + 1
+            for col_idx, val in enumerate(row, 1):
+                cell = ws.cell(row=excel_row, column=col_idx, value=val)
+                if is_ai_predicted:
+                    cell.fill = ai_fill
+                    if col_idx == COL_TYPE + 1:  # +1 because openpyxl is 1-indexed
+                        cell.font = ai_font
+
+    # Auto-width for readability
+    for col in ws.columns:
+        max_len = 0
+        col_letter = col[0].column_letter
+        for cell in col:
+            try:
+                if cell.value:
+                    max_len = max(max_len, min(len(str(cell.value)), 80))
+            except Exception:
+                pass
+        ws.column_dimensions[col_letter].width = max(max_len + 2, 12)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=Billing_Classified.xlsx"},
+    )
 
 
 # ---------- Train from CSV ----------

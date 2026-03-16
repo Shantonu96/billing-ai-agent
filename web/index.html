@@ -53,6 +53,7 @@
     <button class="btn secondary" id="intercomSync">Sync Intercom (learn from existing)</button>
     <button class="btn secondary" id="intercomRun">Process Intercom conversations</button>
     <button class="btn secondary" id="trainCsv" title="Import all manually labelled emails from the CSV into the learning store">Train from CSV</button>
+    <button class="btn secondary" id="classifyCsv" title="Classify the ~1300 untagged rows and download as Excel">Classify untagged → Excel</button>
     <button class="btn secondary" id="refresh">Refresh list</button>
     <label class="filter-label">Show:</label>
     <select id="filterAssign" class="filter-select">
@@ -285,6 +286,26 @@
       btn.disabled = false;
       btn.textContent = "Process Intercom conversations";
     }
+
+    document.getElementById("classifyCsv").addEventListener("click", async () => {
+      const btn = document.getElementById("classifyCsv");
+      btn.disabled = true; btn.textContent = "Classifying… (may take 1–2 min)";
+      try {
+        const r = await fetch(API + "/api/classify-csv");
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          alert("Error: " + (d.detail || "Failed"));
+          btn.disabled = false; btn.textContent = "Classify untagged → Excel";
+          return;
+        }
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = "Billing_Classified.xlsx"; a.click();
+        URL.revokeObjectURL(url);
+      } catch (e) { alert("Request failed."); }
+      btn.disabled = false; btn.textContent = "Classify untagged → Excel";
+    });
 
     document.getElementById("trainCsv").addEventListener("click", async () => {
       const btn = document.getElementById("trainCsv");
