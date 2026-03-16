@@ -254,7 +254,7 @@
         const r = await fetch(API + "/api/intercom/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ max_conversations: 500, open_only: false, skip_already_synced: true }),
+          body: JSON.stringify({ max_conversations: 2000, open_only: false, skip_already_synced: true }),
         });
         const d = await r.json();
         alert(d.learned != null ? `Synced ${d.synced} conversations, learned ${d.learned} reply pairs.` : (d.errors?.length ? "Done with errors." : "Sync complete."));
