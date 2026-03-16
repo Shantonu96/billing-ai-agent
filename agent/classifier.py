@@ -72,23 +72,31 @@ def _classify_llm(text: str) -> dict:
         f"- Bucket {c['bucket']} ({c['bucket_name']}): {c['sub_type_id']} = {c['sub_type_name']}"
         for c in categories
     )
-    prompt = f"""You are a support operations classifier for a parking/billing support team. Classify the following customer email into exactly one category.
+    prompt = f"""You are a support operations classifier for a parking/billing support team (Vend Park). Classify the following email into exactly one category.
 
-Categories (use one of these when it fits):
+Categories:
 {categories_text}
 
-If the email clearly fits one of the categories above, respond with: bucket, sub_type_id (from that category), confidence (0-1).
+Key distinctions to get right:
+- A2 (Remittance): The sender is NOTIFYING us that they already sent/processed a payment (ACH, wire, check). Subject often contains "ACH Payment Sent", "Remittance Advice", "Payment Notification". Body says "payment has been processed", "payment was sent", "remittance details". They are NOT asking a question — they are informing us. Use A2 for these.
+- A1 (Invoice concern): The customer has a QUESTION, CONCERN, or REQUEST about an invoice (e.g. "what is this charge?", "can you resend the PDF?", "this looks like a duplicate"). They want something from us.
+- C1/C2 (Add/remove pass): Someone wants to add or remove a monthly pass member or vehicle from their account.
+- C3 (Cancellation): They want to cancel parking entirely or not renew.
+- A3 (Invoice adjustment): They want us to change or correct an invoice amount.
 
-If the email is a new or rare type of issue that does NOT fit the list well, create a new category: set bucket to "G", sub_type_id to "G3", and add a key "custom_label" with a short descriptive name (e.g. "Equipment malfunction", "Valet billing dispute"). We will use this to add a new category for future tickets.
+If the email fits one of the categories above, respond with: bucket, sub_type_id, confidence (0-1).
 
-Customer email:
+If it is a genuinely new type that does NOT fit, set bucket to "G", sub_type_id to "G3", and add "custom_label" with a short name.
+
+Email to classify:
 ---
 {text}
 ---
 
 Respond with ONLY a JSON object (no markdown, no explanation). Examples:
-Fits existing: {{"bucket": "A", "sub_type_id": "A1", "confidence": 0.95}}
-New type: {{"bucket": "G", "sub_type_id": "G3", "custom_label": "Parking equipment malfunction", "confidence": 0.7}}
+{{"bucket": "A", "sub_type_id": "A2", "confidence": 0.97}}
+{{"bucket": "C", "sub_type_id": "C1", "confidence": 0.91}}
+{{"bucket": "G", "sub_type_id": "G3", "custom_label": "Gate damage report", "confidence": 0.75}}
 """
     response = client.chat.completions.create(
         model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
