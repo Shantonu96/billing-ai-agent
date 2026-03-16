@@ -1,0 +1,15 @@
+# Render.com blueprint (optional). Or use Dashboard: New -> Web Service, connect repo.
+services:
+  - type: web
+    name: billing-agent
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn agent.app:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: INTERCOM_ACCESS_TOKEN
+        sync: false
+      - key: TEAM_MEMBERS
+        sync: false
+    # Note: Free tier has ephemeral disk. For production, add a PostgreSQL database and switch the app to use it for the learning store.

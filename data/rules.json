@@ -1,0 +1,22 @@
+{
+  "rules": [
+    {
+      "id": "remittance-slack-close",
+      "name": "Remittance: post to Slack and close",
+      "trigger": {
+        "category_bucket": "A",
+        "category_sub_type": "A2"
+      },
+      "actions": [
+        {
+          "type": "slack_remittance",
+          "send_attachment": true,
+          "send_body_if_no_attachment": true
+        },
+        {
+          "type": "intercom_close"
+        }
+      ]
+    }
+  ]
+}

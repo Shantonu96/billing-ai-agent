@@ -1,0 +1,15 @@
+# Billing Email AI Agent
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+openai>=1.0.0
+pydantic>=2.0.0
+python-dotenv>=1.0.0
+requests>=2.28.0
+openpyxl>=3.1.0
+
+# Optional: Gmail API (for fetch_new_emails with EMAIL_PROVIDER=gmail)
+google-auth>=2.0.0
+google-auth-oauthlib>=1.0.0
+google-api-python-client>=2.100.0
+
+# No extra deps for IMAP (stdlib). For IMAP use EMAIL_PROVIDER=imap and set IMAP_* env vars.

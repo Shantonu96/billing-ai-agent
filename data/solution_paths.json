@@ -1,0 +1,148 @@
+{
+  "paths": [
+    {
+      "bucket": "C",
+      "sub_type": "C1",
+      "label": "Wrong pass count / billed for more (or fewer) than actual",
+      "steps": [
+        {
+          "tool": "Command Center",
+          "action": "Open the account → Audit log. Check when the extra (or missing) parker was added or removed. Confirm whether the third pass was added by customer request, by mistake, or is an error on our end."
+        },
+        {
+          "tool": "Stripe",
+          "action": "Match the charge to the invoice and the pass count. Confirm what was billed vs what the audit log shows."
+        },
+        {
+          "tool": "Resolution",
+          "action": "If duplicate/extra pass: remove the parker effective the correct date, issue revised invoice, send to customer. If our error: credit and explain. Reply with the outcome and revised amount (or confirmation)."
+        }
+      ]
+    },
+    {
+      "bucket": "C",
+      "sub_type": "C2",
+      "label": "Add/remove monthly pass member",
+      "steps": [
+        {
+          "tool": "Command Center",
+          "action": "Confirm current pass count and who is on the account. Check audit log for recent add/remove if dispute."
+        },
+        {
+          "tool": "Stripe",
+          "action": "If they mention a charge, match to invoice. If revising: process add/remove first, then issue revised invoice."
+        },
+        {
+          "tool": "Resolution",
+          "action": "Add or remove parker per request; generate revised invoice; send confirmation and revised invoice."
+        }
+      ]
+    },
+    {
+      "bucket": "A",
+      "sub_type": "A1",
+      "label": "Invoice concern (details, duplicate, revise, PDF, not received)",
+      "steps": [
+        {
+          "tool": "Command Center",
+          "action": "Pull the invoice and line items (monthly pass, validations, additions, service fee). For duplicate: check for overlapping period or duplicate invoice."
+        },
+        {
+          "tool": "Stripe",
+          "action": "Match payment/charge to invoice if they reference a specific charge or date."
+        },
+        {
+          "tool": "Resolution",
+          "action": "Reply with breakdown, send new link/PDF, void duplicate if applicable, or issue credit/revised invoice per playbook."
+        }
+      ]
+    },
+    {
+      "bucket": "A",
+      "sub_type": "A3",
+      "label": "Invoice adjustment / revision",
+      "steps": [
+        {
+          "tool": "Command Center",
+          "action": "Process the add/remove or adjustment; confirm effective date and current pass count."
+        },
+        {
+          "tool": "Stripe",
+          "action": "Generate revised invoice; ensure it reflects the change."
+        },
+        {
+          "tool": "Resolution",
+          "action": "Send revised invoice and confirm revised amount."
+        }
+      ]
+    },
+    {
+      "bucket": "A",
+      "sub_type": "A2",
+      "label": "Remittance / payment notice",
+      "steps": [
+        {
+          "tool": "Stripe",
+          "action": "Match remittance to invoice(s); post payment in system if needed."
+        },
+        {
+          "tool": "Resolution",
+          "action": "No reply needed unless discrepancy. If past-due notice: brief confirmation that payment was applied."
+        }
+      ]
+    },
+    {
+      "bucket": "D",
+      "sub_type": "D2",
+      "label": "Parker charge inquiry / dispute",
+      "steps": [
+        {
+          "tool": "Command Center",
+          "action": "Verify parker's monthly status (LPR/keycard); check if one-off charge was before pass activated or system error."
+        },
+        {
+          "tool": "Stripe",
+          "action": "Look up charge by card/amount/date; identify invoice or one-time charge."
+        },
+        {
+          "tool": "Resolution",
+          "action": "If error: credit. Confirm payment emails are from @vendpark.io / @stripe.com; direct to support@vendpark.io if unsure."
+        }
+      ]
+    },
+    {
+      "bucket": "B",
+      "sub_type": "B1",
+      "label": "New tenant (W-9, portal login)",
+      "steps": [
+        {
+          "tool": "Command Center",
+          "action": "Confirm tenant and billing contact; send portal invite or reset; add/update billing email."
+        },
+        {
+          "tool": "Resolution",
+          "action": "Attach W-9 if requested; send portal link (command.vendpark.io) and instructions."
+        }
+      ]
+    },
+    {
+      "bucket": "C",
+      "sub_type": "C3",
+      "label": "Cancellation",
+      "steps": [
+        {
+          "tool": "Command Center",
+          "action": "Process cancellation; stop future billing; void/waive upcoming invoice if appropriate."
+        },
+        {
+          "tool": "Stripe",
+          "action": "Ensure no future charges; cancel any subscriptions if applicable."
+        },
+        {
+          "tool": "Resolution",
+          "action": "Confirm effective date; void current invoice if applicable; send confirmation."
+        }
+      ]
+    }
+  ]
+}

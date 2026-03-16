@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Billing AI Agent – Review Queue</title>
+  <style>
+    :root { --bg: #0f1419; --surface: #1a2332; --border: #2d3a4f; --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff; --success: #3fb950; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 1rem; line-height: 1.5; }
+    h1 { font-size: 1.25rem; margin: 0 0 1rem; }
+    .toolbar { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
+    .btn { background: var(--accent); color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.875rem; }
+    .btn:hover { opacity: 0.9; }
+    .btn.secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    .stats { font-size: 0.875rem; color: var(--muted); }
+    .list { display: flex; flex-direction: column; gap: 0.5rem; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; cursor: pointer; }
+    .card:hover { border-color: var(--accent); }
+    .card .subject { font-weight: 600; }
+    .card .meta { font-size: 0.8rem; color: var(--muted); margin-top: 0.25rem; }
+    .detail { max-width: 900px; }
+    .detail h2 { font-size: 1rem; margin: 0 0 0.5rem; }
+    .detail section { margin-bottom: 1rem; }
+    .detail label { display: block; font-size: 0.75rem; color: var(--muted); margin-bottom: 0.25rem; }
+    .detail pre, .detail textarea { width: 100%; background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 0.75rem; color: var(--text); font-size: 0.875rem; white-space: pre-wrap; word-break: break-word; }
+    .detail textarea { min-height: 200px; resize: vertical; font-family: inherit; }
+    .detail .actions { margin-top: 1rem; display: flex; gap: 0.5rem; }
+    .message { color: var(--success); font-size: 0.875rem; margin-top: 0.5rem; }
+    .empty { color: var(--muted); padding: 2rem; text-align: center; }
+    .filter-label { font-size: 0.875rem; color: var(--muted); margin-left: 0.5rem; }
+    .filter-select { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.5rem; font-size: 0.875rem; }
+    .card .assigned { font-size: 0.75rem; color: var(--accent); margin-top: 0.2rem; }
+    .solution-path { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 0.75rem; font-size: 0.875rem; }
+    .solution-path .path-label { font-weight: 600; color: var(--accent); margin-bottom: 0.5rem; }
+    .solution-path ol { margin: 0.25rem 0 0 1rem; padding-left: 0.5rem; }
+    .solution-path li { margin-bottom: 0.35rem; }
+    .solution-path .tool { color: var(--muted); font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <h1>Billing AI Agent – Review Queue</h1>
+  <div class="toolbar">
+    <button class="btn" id="runPipeline">Fetch & draft new emails</button>
+    <button class="btn secondary" id="intercomSync">Sync Intercom (learn from existing)</button>
+    <button class="btn secondary" id="intercomRun">Process Intercom conversations</button>
+    <button class="btn secondary" id="refresh">Refresh list</button>
+    <label class="filter-label">Show:</label>
+    <select id="filterAssign" class="filter-select">
+      <option value="">All pending</option>
+      <option value="__unassigned__">Unassigned</option>
+    </select>
+    <span class="stats" id="stats">–</span>
+  </div>
+  <div id="content">
+    <div class="list" id="pendingList"></div>
+    <div id="detailPanel" class="detail" style="display: none;"></div>
+  </div>
+
+  <script>
+    const API = "";
+    let teamMembers = [];
+
+    async function loadTeamMembers() {
+      try {
+        const r = await fetch(API + "/api/team-members");
+        const d = await r.json();
+        teamMembers = d.team_members || [];
+        const sel = document.getElementById("filterAssign");
+        while (sel.options.length > 2) sel.remove(2);
+        teamMembers.forEach(name => {
+          const opt = document.createElement("option");
+          opt.value = name;
+          opt.textContent = name;
+          sel.appendChild(opt);
+        });
+      } catch (e) {}
+    }
+
+    async function loadStats() {
+      try {
+        const r = await fetch(API + "/api/stats");
+        const s = await r.json();
+        document.getElementById("stats").textContent = `Pending: ${s.pending} | Completed: ${s.completed} (${s.with_final_reply} with reply saved for learning)`;
+      } catch (e) {
+        document.getElementById("stats").textContent = "Stats unavailable";
+      }
+    }
+
+    async function loadPending() {
+      const listEl = document.getElementById("pendingList");
+      const detailEl = document.getElementById("detailPanel");
+      detailEl.style.display = "none";
+      const filter = document.getElementById("filterAssign").value;
+      const url = API + "/api/pending" + (filter ? "?assigned_to=" + encodeURIComponent(filter) : "");
+      try {
+        const r = await fetch(url);
+        const tickets = await r.json();
+        if (!tickets.length) {
+          listEl.innerHTML = '<div class="empty">No pending tickets for this filter. Try "All pending" or run pipeline.</div>';
+          return;
+        }
+        listEl.innerHTML = tickets.map(t => `
+          <div class="card" data-id="${t.id}">
+            <div class="subject">${escapeHtml(t.subject || "(No subject)")}</div>
+            <div class="meta">From: ${escapeHtml(t.from_email)} · ${t.category_bucket} / ${t.category_sub_type}</div>
+            ${t.assigned_to ? '<div class="assigned">Assigned to: ' + escapeHtml(t.assigned_to) + '</div>' : ''}
+          </div>
+        `).join("");
+        listEl.querySelectorAll(".card").forEach(card => {
+          card.addEventListener("click", () => openTicket(parseInt(card.dataset.id, 10)));
+        });
+      } catch (e) {
+        listEl.innerHTML = '<div class="empty">Failed to load pending list.</div>';
+      }
+      loadStats();
+    }
+
+    function escapeHtml(s) {
+      const div = document.createElement("div");
+      div.textContent = s;
+      return div.innerHTML;
+    }
+
+    async function openTicket(id) {
+      const detailEl = document.getElementById("detailPanel");
+      const r = await fetch(API + "/api/ticket/" + id);
+      if (!r.ok) return;
+      const t = await r.json();
+      detailEl.style.display = "block";
+      const assignOpts = "<option value=''>Unassigned</option>" + (teamMembers.map(n => `<option value="${(n || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" ${(t.assigned_to || '') === n ? 'selected' : ''}>${escapeHtml(n)}</option>`).join(""));
+      const path = t.solution_path;
+      let pathHtml = "";
+      if (path && (path.steps || []).length) {
+        pathHtml = `<section>
+          <label>Suggested solution path (for new billing ops)</label>
+          <div class="solution-path">
+            <div class="path-label">${escapeHtml(path.label || "Steps")}</div>
+            <ol>${(path.steps || []).map(s => `<li><span class="tool">${escapeHtml(s.tool || "")}:</span> ${escapeHtml(s.action || "")}</li>`).join("")}</ol>
+          </div>
+        </section>`;
+      }
+      detailEl.innerHTML = `
+        <h2>Ticket #${t.id} · ${escapeHtml(t.category_bucket)} / ${t.category_sub_type}${t.assigned_to ? ' · ' + escapeHtml(t.assigned_to) : ''}</h2>
+        <section class="actions" style="margin-bottom: 0.75rem;">
+          <label>Assign to</label>
+          <select id="assignSelect" class="filter-select" style="min-width: 160px;">${assignOpts}</select>
+          <button class="btn secondary" id="assignBtn">Save assignment</button>
+        </section>
+        <section>
+          <label>From / Subject</label>
+          <pre>${escapeHtml(t.from_email)} · ${escapeHtml(t.subject || "")}</pre>
+        </section>
+        <section>
+          <label>Customer email</label>
+          <pre>${escapeHtml((t.body_plain || "").slice(0, 3000))}${(t.body_plain || "").length > 3000 ? "…" : ""}</pre>
+        </section>
+        ${pathHtml}
+        <section>
+          <label>Draft reply (edit and submit to save for learning)</label>
+          <textarea id="draftText" rows="12">${escapeHtml(t.draft_body || "")}</textarea>
+        </section>
+        <section>
+          <label>Notes for future reference (optional)</label>
+          <textarea id="resolutionNotes" rows="3" placeholder="How you dug into this and resolved it — e.g. Command Center audit showed 3rd parker added on X; Stripe matched to invoice #Y. Helps new ops and improves AI suggestions.">${escapeHtml(t.resolution_notes || "")}</textarea>
+        </section>
+        <div class="actions">
+          <button class="btn" id="submitReply">${t.intercom_conversation_id ? 'Submit & send to Intercom' : 'Submit final reply'}& save for learning</button>
+        </div>
+        <div id="submitMessage" class="message"></div>
+      `;
+      detailEl.querySelector("#submitReply").addEventListener("click", () => submitReply(id, !!t.intercom_conversation_id));
+      detailEl.querySelector("#assignBtn").addEventListener("click", async () => {
+        const to = document.getElementById("assignSelect").value;
+        const r = await fetch(API + "/api/ticket/" + id + "/assign", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assigned_to: to || null }) });
+        if (r.ok) { document.querySelector("h2").innerHTML = "Ticket #" + id + " · " + escapeHtml(t.category_bucket) + " / " + t.category_sub_type + (to ? " · " + escapeHtml(to) : ""); loadPending(); }
+      });
+    }
+
+    async function submitReply(id, sendToIntercom) {
+      const text = document.getElementById("draftText").value.trim();
+      if (!text) return;
+      const notesEl = document.getElementById("resolutionNotes");
+      const resolution_notes = notesEl ? notesEl.value.trim() : "";
+      const endpoint = sendToIntercom ? "/api/ticket/" + id + "/submit-and-send" : "/api/ticket/" + id + "/submit";
+      const r = await fetch(API + endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ final_reply_body: text, resolution_notes: resolution_notes || null }),
+      });
+      const msgEl = document.getElementById("submitMessage");
+      if (r.ok) {
+        const data = await r.json().catch(() => ({}));
+        msgEl.textContent = data.sent_to_intercom ? "Sent to Intercom and saved for learning." : "Saved. This reply will be used to improve future drafts.";
+        loadPending();
+      } else {
+        const err = await r.json().catch(() => ({}));
+        msgEl.textContent = err.detail || "Failed to save.";
+      }
+    }
+
+    async function runPipeline() {
+      const btn = document.getElementById("runPipeline");
+      btn.disabled = true;
+      btn.textContent = "Running…";
+      try {
+        const r = await fetch(API + "/api/run-pipeline", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ max_emails: 10 }),
+        });
+        const data = await r.json();
+        alert(data.created ? `Created ${data.created} draft(s).` : "No new emails or pipeline not configured.");
+        loadPending();
+      } catch (e) {
+        alert("Pipeline failed. Check console.");
+      }
+      btn.disabled = false;
+      btn.textContent = "Fetch & draft new emails";
+    }
+
+    async function intercomSync() {
+      const btn = document.getElementById("intercomSync");
+      btn.disabled = true;
+      btn.textContent = "Syncing…";
+      try {
+        const r = await fetch(API + "/api/intercom/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ max_conversations: 500, open_only: false, skip_already_synced: true }),
+        });
+        const d = await r.json();
+        alert(d.learned != null ? `Synced ${d.synced} conversations, learned ${d.learned} reply pairs.` : (d.errors?.length ? "Done with errors." : "Sync complete."));
+        loadStats();
+      } catch (e) {
+        alert("Sync failed.");
+      }
+      btn.disabled = false;
+      btn.textContent = "Sync Intercom (learn from existing)";
+    }
+
+    async function intercomRun() {
+      const btn = document.getElementById("intercomRun");
+      btn.disabled = true;
+      btn.textContent = "Running…";
+      try {
+        const r = await fetch(API + "/api/intercom/run-pipeline", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ max_conversations: 20, open_only: true }),
+        });
+        const d = await r.json();
+        alert(d.processed != null ? `Processed ${d.processed} conversations.` : "Done.");
+        loadPending();
+      } catch (e) {
+        alert("Pipeline failed.");
+      }
+      btn.disabled = false;
+      btn.textContent = "Process Intercom conversations";
+    }
+
+    document.getElementById("refresh").addEventListener("click", loadPending);
+    document.getElementById("filterAssign").addEventListener("change", loadPending);
+    document.getElementById("runPipeline").addEventListener("click", runPipeline);
+    document.getElementById("intercomSync").addEventListener("click", intercomSync);
+    document.getElementById("intercomRun").addEventListener("click", intercomRun);
+    loadTeamMembers().then(loadPending);
+  </script>
+</body>
+</html>
