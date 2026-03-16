@@ -64,8 +64,14 @@ class IntercomPipelineRequest(BaseModel):
 
 @app.get("/api/pending")
 def api_pending(limit: int = 50, assigned_to: Optional[str] = None):
-    """List tickets pending review. Use ?assigned_to=Name or ?assigned_to=__unassigned__ to filter."""
-    return get_pending(limit=limit, assigned_to=assigned_to)
+    """List tickets pending review. Includes full category name for display."""
+    from agent.taxonomy import get_sub_type, BUCKETS
+    tickets = get_pending(limit=limit, assigned_to=assigned_to)
+    for t in tickets:
+        st = get_sub_type(t.get("category_bucket", ""), t.get("category_sub_type", ""))
+        t["category_name"] = st["name"] if st else t.get("category_sub_type", "")
+        t["bucket_name"] = BUCKETS.get(t.get("category_bucket", ""), "")
+    return tickets
 
 
 @app.get("/api/team-members")

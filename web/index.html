@@ -41,7 +41,7 @@
     .test-form input, .test-form textarea { width: 100%; background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.75rem; color: var(--text); font-size: 0.875rem; font-family: inherit; margin-bottom: 0.5rem; }
     .test-form textarea { min-height: 80px; resize: vertical; }
     .test-form .row { display: flex; gap: 0.5rem; align-items: flex-start; flex-wrap: wrap; }
-    .test-result { font-size: 0.8rem; margin-top: 0.5rem; color: var(--success); }
+    .test-result { font-size: 0.875rem; margin-top: 0.5rem; color: var(--success); font-weight: 500; }
     .test-result.error { color: #f85149; }
     details summary { cursor: pointer; font-size: 0.875rem; color: var(--muted); margin-bottom: 0.5rem; user-select: none; }
   </style>
@@ -125,7 +125,11 @@
         listEl.innerHTML = tickets.map(t => `
           <div class="card" data-id="${t.id}">
             <div class="subject">${escapeHtml(t.subject || "(No subject)")}</div>
-            <div class="meta">From: ${escapeHtml(t.from_email)} · ${t.category_bucket} / ${t.category_sub_type}</div>
+            <div class="meta">From: ${escapeHtml(t.from_email || "—")}</div>
+            <div class="meta" style="color: var(--accent); margin-top: 0.15rem;">
+              ${escapeHtml(t.category_sub_type || "")} — ${escapeHtml(t.category_name || t.category_bucket || "")}
+              <span style="color: var(--muted); font-size: 0.75rem;">&nbsp;(${escapeHtml(t.bucket_name || "")})</span>
+            </div>
             ${t.assigned_to ? '<div class="assigned">Assigned to: ' + escapeHtml(t.assigned_to) + '</div>' : ''}
           </div>
         `).join("");
